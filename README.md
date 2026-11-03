@@ -23,7 +23,8 @@ all contained in one self-contained executable.
 - Project Actions: scripts/executables in the repo root, `scripts/`, or
   `tools/` (any casing) are auto-discovered (live, via the file watcher) into
   an Actions dropdown; picking one launches it in a new terminal window
-  (interactive menu scripts work; window stays open showing exit status),
+  (interactive menu scripts work; the window closes on success and stays
+  open on failure, showing the exit status),
   fire-and-forget (spawn + drop, no process tracking)
 - Reclone button: delete the repo directory and `git clone` it back from
   `origin` (two-press confirm) — recovers from upstream-side changes like a

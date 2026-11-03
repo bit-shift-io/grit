@@ -92,10 +92,11 @@ fn scan_dir(dir: &Path, prefix: &str, out: &mut Vec<ScriptEntry>) {
 }
 
 /// Launches a discovered script inside a **terminal window** so interactive
-/// menu/TUI scripts get a real TTY and their output stays visible. The
-/// window is kept open after the script exits showing its status. Grit
-/// never waits on or tracks the launched process beyond reaping the
-/// short-lived spawner child.
+/// menu/TUI scripts get a real TTY and their output stays visible. On
+/// success the window closes as soon as the script exits; on failure
+/// (nonzero exit) it stays open until Enter, showing the exit status — so
+/// fast failures are not lost. Grit never waits on or tracks the launched
+/// process beyond reaping the short-lived spawner child.
 ///
 /// Terminal selection order (unix): `$TERMINAL`, then well-known emulators;
 /// macOS uses Terminal.app, Windows opens a console via `start`. When no
@@ -145,10 +146,16 @@ fn terminal_disabled() -> bool {
     std::env::var_os("GRIT_NO_TERMINAL").is_some()
 }
 
-/// Shell snippet that runs the script.
+/// Shell snippet that runs the script. A successful run exits and the
+/// terminal closes; a failed run reports the status and blocks on Enter so
+/// the error stays readable.
 fn keep_open_payload(script: &Path) -> String {
     let script = script.display();
-    format!("\"{script}\"")
+    format!(
+        "\"{script}\"; status=$?; \
+         if [ $status -ne 0 ]; then echo; \
+         echo \"[exit $status] Press Enter to close\"; read _; fi; exit $status"
+    )
 }
 
 /// Locates a program on `PATH` without shelling out.
@@ -569,11 +576,7 @@ fn spawn_terminal(script: &Path, cwd: &Path) -> std::io::Result<std::process::Ch
 
     // Terminal.app starts in $HOME, so cd explicitly. Escape for the
     // AppleScript string literal.
-    let inner = format!(
-        "cd '{}'; {}",
-        cwd.display(),
-        script.display()
-    );
+    let inner = format!("cd '{}'; {}", cwd.display(), keep_open_payload(script));
     let escaped = inner.replace('\\', "\\\\").replace('"', "\\\"");
     Command::new("osascript")
         .args([
@@ -727,9 +730,13 @@ mod tests {
     }
 
     #[test]
-    fn keep_open_payload_runs_script() {
+    fn keep_open_payload_runs_script_and_holds_only_on_failure() {
         let payload = keep_open_payload(Path::new("/repo/scripts/menu.sh"));
-        assert_eq!(payload, "\"/repo/scripts/menu.sh\"");
+        assert!(payload.starts_with("\"/repo/scripts/menu.sh\""));
+        assert!(payload.contains("status=$?"));
+        assert!(payload.contains("if [ $status -ne 0 ]"));
+        assert!(payload.contains("Press Enter to close"));
+        assert!(payload.trim_end().ends_with("exit $status"));
     }
 
     #[cfg(unix)]
