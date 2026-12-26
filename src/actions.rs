@@ -189,6 +189,7 @@ const TERMINAL_FLAGS: &[(&str, &[&str])] = &[
     ("gnome-terminal", &["--"]),
     ("ptyxis", &["--"]),
     ("kgx", &["--"]),
+    ("cosmic-term", &["-e"]),
     ("konsole", &["-e"]),
     ("xfce4-terminal", &["-x"]),
     ("alacritty", &["-e"]),
@@ -276,6 +277,8 @@ fn desktop_preferences() -> Vec<(&'static str, &'static [&'static str])> {
             ("ptyxis", &["--"]),
             ("kgx", &["--"]),
         ]
+    } else if de.contains("cosmic") {
+        vec![("cosmic-term", &["-e"])]
     } else if de.contains("kde") || de.contains("plasma") {
         vec![("konsole", &["-e"])]
     } else if de.contains("xfce") {
@@ -773,6 +776,14 @@ mod tests {
 
     #[cfg(not(target_os = "macos"))]
     #[test]
+    fn cosmic_term_gets_its_command_flag() {
+        // cosmic-term ignores everything before `-e`; without a flag-table
+        // entry it was launched positionally and opened an empty window.
+        assert_eq!(flags_for("cosmic-term"), Some(&["-e"][..]));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
     fn probe_list_leads_with_explicit_terminal_and_dedupes() {
         std::env::set_var("TERMINAL", "foot");
         let (attempts, unknown) = build_terminal_probe_list();
@@ -805,6 +816,9 @@ mod tests {
 
         std::env::set_var("XDG_CURRENT_DESKTOP", "KDE");
         assert_eq!(desktop_preferences()[0].0, "konsole");
+
+        std::env::set_var("XDG_CURRENT_DESKTOP", "COSMIC");
+        assert_eq!(desktop_preferences()[0].0, "cosmic-term");
 
         std::env::remove_var("XDG_CURRENT_DESKTOP");
         assert!(desktop_preferences().is_empty());
