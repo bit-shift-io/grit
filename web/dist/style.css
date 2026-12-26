@@ -6,7 +6,12 @@ body { margin: 0; padding: 1rem; height: 100vh; box-sizing: border-box; display:
   display: flex;
   gap: 0.75rem;
 }
-main { flex: 1; min-width: 0; min-height: 0; position: relative; }
+/* `main` is the scroll container, not the document. With `body` fixed at 100vh,
+   an overflowing dashboard otherwise scrolls the whole page, and anything that
+   nudges scroll (scrollIntoView, focus after a commit, scroll anchoring) carries
+   the tab bar out of sight. Dock views are `position: absolute; inset: 0` and
+   never overflow, so they are unaffected. */
+main { flex: 1; min-width: 0; min-height: 0; position: relative; overflow-y: auto; }
 /* The tab bar's `margin-bottom` owns the gap above the first thing on the page;
    everything below it is spaced by `--stack-gap`. Without this, a rollup that
    happens to be first in the markup would push its view down further than the
