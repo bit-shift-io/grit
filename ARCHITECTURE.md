@@ -179,7 +179,7 @@ ids come from one monotonic allocator and are never reused within a session.
   wired in `mod.rs`; the tab-scoped git/diff/health/browse handlers live in
   `src/server/handlers.rs`. (The old
   `/filetree`, `/filecontent`, `/filesearch` and `/apps` handlers are gone — the
-  file browser moved into the `folio` dock and editors into Grit actions.)
+  file browser moved into the `folio` Files rollup and editors into Grit actions.)
 * **Rollup ARIA hardening**: All `.section-title` elements must have `role="button"`,
   `tabindex="0"`, and `aria-expanded` initialized at wire time. Initial state is
   expanded (`aria-expanded="true"`), and arrow direction is controlled via CSS
@@ -281,10 +281,11 @@ hidden when no scripts exist. The web UI exposes the same launcher inside
   `http://localhost:3000/?s=<session>&dir=<repo>` backed by an xterm.js client.
   The krust server lives OUTSIDE this repo (`~/Projects/krust`); Grit only
   auto-launches it and shells cross-origin against it.
-* **Dock & views**: the per-tab dock offers the tab name (Dashboard), `F`
-  (files, the folio iframe) and `T` (terminal, `term-1`); the `F`/`T` buttons
-  are hidden while their daemon is down. `L` is **not** a dock button — Log is a
-  collapsible rollup section (`#log-section`) in `index.html`.
+* **Dock & views**: the per-tab controls offer the tab name (Dashboard) and `T`
+  (terminal, `term-1`), hidden while krust is down. Files (the folio iframe) is
+  a collapsed-by-default rollup section (`#files-section`) under the dashboard;
+  `F` is **not** a per-tab button, and Log is another collapsible rollup section
+  (`#log-section`) in `index.html`.
 * **Auto-launch** (`src/krust.rs`, `ensure_krust()`): spawned from
   `server::run` on a background Tokio task, best-effort and never fatal.
   `krust_is_up()` TCP-probes `127.0.0.1:3000` (400 ms timeout); only when the
@@ -436,11 +437,11 @@ Integration tests boot real daemons on ephemeral ports with isolated
 | `src/ui/state.rs` | `GritApp` pure-client state, `run()`, subscriptions, tests |
 | `src/ui/remote.rs` | Connect-mode WebSocket client (`run_client`/`send_op`) |
 | `src/ui/components/` | Desktop widget panels (header/staging/diff/commit/history/actions) |
-| `web/dist/index.html` | Single-page shell: tab strip, view dock, rollup sections, folio/krust iframes |
+| `web/dist/index.html` | Single-page shell: tab strip, view dock, rollup sections (incl. Files/folio), krust iframe |
 | `web/dist/style.css` | All web styling |
 | `web/dist/app.js` | Entry module (native ES): selection invariant, "+" form mode, deep-links (`?t=`, `?view=`), button wiring |
 | `web/dist/common.js` | Shared web core: store, WS sync, rendering, tab bar, view-routing hooks |
 | `web/dist/diff.js` | Side-by-side file-diff viewer |
-| `web/dist/terminal.js` | View-dock routing + krust/folio iframe integration |
+| `web/dist/terminal.js` | View-dock routing + krust iframe integration / folio availability probe |
 | `TASKS.md` | Original build roadmap (historical) |
 | `NOTES.md` | Design rationale |

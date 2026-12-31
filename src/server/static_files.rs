@@ -1,7 +1,7 @@
 //! Embedded static asset serving (single-binary web UI).
 
 use axum::extract::Request;
-use axum::http::{header, HeaderValue, StatusCode, HeaderName};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
 
@@ -24,10 +24,7 @@ pub async fn serve_static(request: Request) -> Response {
             (
                 [
                     (header::CONTENT_TYPE, content_type),
-                    (header::CACHE_CONTROL, HeaderValue::from_static("no-cache")),
-                    (HeaderName::from_static("query-string"), HeaderValue::from_str(&format!("?t={}",
-                        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()))
-                        .unwrap_or_else(|_| HeaderValue::from_static(""))),
+                    (header::CACHE_CONTROL, HeaderValue::from_static("no-store, max-age=0")),
                 ],
                 file.data,
             )
@@ -137,7 +134,7 @@ mod tests {
                 .to_str()
                 .unwrap()
                 .to_string();
-            assert!(cache.contains("no-cache"), "{uri} got {cache}");
+            assert!(cache.contains("no-store"), "{uri} got {cache}");
         }
     }
 

@@ -12,6 +12,7 @@ import {
   renderBranches,
   renderStashes,
   toggleSection,
+  ensureFolioFrame,
   openSocket,
   registerCoreHandlers,
   commitMsg,
@@ -172,6 +173,9 @@ document.querySelectorAll(".section-title").forEach((title) => {
     // Update ARIA attributes
     title.setAttribute("aria-expanded", String(!isExpanded));
     // Arrow is now controlled via CSS ::before pseudo-element
+    if (section.id === "files-section" && !section.classList.contains("collapsed")) {
+      ensureFolioFrame();
+    }
   };
 });
 

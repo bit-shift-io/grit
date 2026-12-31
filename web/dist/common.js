@@ -28,6 +28,7 @@ export const store = {
   reconnectTimer: null,
   reconnectDelayMs: RECONNECT_BASE_MS,
   activeTabId: null,
+  lastRenderedTabId: null,
   lastState: null,
   lastRevision: 0,
   expanded: { type: null, key: null, el: null },
@@ -297,7 +298,7 @@ window.addEventListener("pageshow", (event) => {
 // blank on first load only.
 const initialUrlView = (function () {
   const v = new URL(window.location.href).searchParams.get("view");
-  return v && ["dashboard", "files", "term-1", "settings"].indexOf(v) !== -1 ? v : null;
+  return v && ["dashboard", "term-1", "settings"].indexOf(v) !== -1 ? v : null;
 })();
 //#region Add-repo form ("+" is a client-local mode, never a server tab)
 
@@ -529,6 +530,7 @@ export function render(state) {
   const actionsSection = document.getElementById("actions");
   const branchesSection = document.getElementById("branches-section");
   const stashesSection = document.getElementById("stashes-section");
+  const filesSection = document.getElementById("files-section");
 
   if (store.showAddForm || state.tabs.length === 0) {
     updateUrlTab(null);
@@ -539,11 +541,11 @@ export function render(state) {
     actionsSection.style.display = "none";
     branchesSection.style.display = "none";
     stashesSection.style.display = "none";
-    setDockVisible("files-section", false);
+    filesSection.style.display = "none";
     setDockVisible("view-term-1", false);
+    store.lastRenderedTabId = null;
     document.body.classList.remove(
       "view-dashboard",
-      "view-files",
       "view-term-1",
       "view-settings"
     );
@@ -552,10 +554,18 @@ export function render(state) {
     return;
   }
   const tab = activeTab(state);
+  const tabChanged = store.lastRenderedTabId !== tab.id;
+  store.lastRenderedTabId = tab.id;
 
   addRepoForm.style.display = "none";
   document.title = `Grit | ${tab.name}`;
   showView(store.activeView);
+  // A tab switch starts at the top of the new dashboard instead of inheriting
+  // the previous tab's scroll offset.
+  if (tabChanged) {
+    const main = document.querySelector("main");
+    if (main) main.scrollTop = 0;
+  }
   const overviewEl = document.getElementById("overview");
   const count = tab.state.changes.length;
   if (count === 0) {
@@ -571,9 +581,9 @@ export function render(state) {
   renderBranches(tab);
   renderStashes(tab);
   renderLog(tab);
-  renderActivityIndicators(tab);
+  renderActivityIndicators(tab, tabChanged);
   settlePendingCommit(state);
-  renderFileBrowser(tab);
+  if (!filesSection.classList.contains("collapsed")) ensureFolioFrame();
 
   const changesEl = document.getElementById("changes");
   let stillOpen = false;
@@ -930,17 +940,15 @@ function folioFrameSrc() {
   return `${FOLIO_BASE}/?dir=${encodeURIComponent(currentRepoPath())}`;
 }
 
+// The folio file explorer lives in a collapsed Files rollup. Loading is lazy:
+// the iframe gets its src the first time the rollup is expanded (or when a
+// render sees it already open, to follow a repo switch).
 export function ensureFolioFrame() {
   const frame = document.getElementById("folio-frame");
   if (!frame) return;
   const target = folioFrameSrc();
   if (frame.getAttribute("src") === target) return;
   frame.setAttribute("src", target);
-}
-
-function renderFileBrowser(tab) {
-  setDockVisible("files-section", store.activeView === "files");
-  ensureFolioFrame();
 }
 
 //#endregion
@@ -1009,7 +1017,7 @@ function renderLog(tab) {
 // to find. The newest log entry is authoritative: a `running` placeholder is
 // always appended last and revised in place while the action runs, then
 // `finish_log_entry` replaces it with fresh seqs once it completes.
-function renderActivityIndicators(tab) {
+function renderActivityIndicators(tab, suppressReveal) {
   const indicators = document.querySelectorAll("[data-activity]");
   let newest = null;
   for (const entry of tab.log || []) {
@@ -1038,9 +1046,16 @@ function renderActivityIndicators(tab) {
     }
   }
 
+  // Switching tabs must not hijack the scroll position: mark any failures from
+  // while the tab was in the background as already seen, so the red cross still
+  // shows in the rollup bars but the Log does not jump open and scroll the view.
+  if (suppressReveal && newest) {
+    store.surfacedFailures.set(tab.id, newest.seq);
+  }
+
   // Decided once, outside the loop: with two indicators an in-loop guard would
   // consume the failure on the first element and leave the second guessing.
-  if (newest && newest.status === "failed" && newest.seq > store.surfacedFailures.get(tab.id)) {
+  if (!suppressReveal && newest && newest.status === "failed" && newest.seq > store.surfacedFailures.get(tab.id)) {
     store.surfacedFailures.set(tab.id, newest.seq);
     revealFailedCommand();
   }
@@ -1061,10 +1076,20 @@ function revealFailedCommand() {
   if (section.style.display === "none") {
     showView("dashboard");
   }
-  // Must follow renderLog, which rebuilds the entries this scrolls.
+  // Must follow renderLog, which rebuilds the entries this scrolls. Scroll only
+  // `main`, never the document, so the tab bar above it cannot be moved.
   const logEl = document.getElementById("log");
   logEl.scrollTop = logEl.scrollHeight;
-  section.scrollIntoView({ block: "nearest" });
+  const main = section.closest("main");
+  if (main) {
+    const top = section.offsetTop;
+    const bottom = top + section.offsetHeight;
+    if (bottom > main.scrollTop + main.clientHeight) {
+      main.scrollTop = bottom - main.clientHeight;
+    } else if (top < main.scrollTop) {
+      main.scrollTop = top;
+    }
+  }
 }
 
 // Reads the commit outcome out of the transcript entries that landed after the
@@ -1355,19 +1380,6 @@ export function renderTabBar(state) {
     nameBtn.dataset.tabId = tab.id;
     nameBtn.dataset.view = "dashboard";
     group.appendChild(nameBtn);
-
-    const filesBtn = document.createElement("button");
-    filesBtn.className = "tab-view-btn";
-    filesBtn.classList.add("folio-btn");
-    filesBtn.style.display = store.folioAvailable ? "" : "none";
-    if (tab.id === store.activeTabId && store.activeView === "files") {
-      filesBtn.classList.add("active");
-    }
-    filesBtn.textContent = "F";
-    filesBtn.title = "Files";
-    filesBtn.dataset.tabId = tab.id;
-    filesBtn.dataset.view = "files";
-    group.appendChild(filesBtn);
 
     const termBtn = document.createElement("button");
     termBtn.className = "tab-view-btn";

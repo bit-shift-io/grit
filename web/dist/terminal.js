@@ -4,7 +4,6 @@ import {
   renderTabBar,
   currentRepoPath,
   setDockVisible,
-  ensureFolioFrame,
   probeExternal,
   sessionIdForRepo,
   KRUST_BASE,
@@ -30,10 +29,13 @@ export function showView(view) {
   document.getElementById("stashes-section").style.display = dashboard ? "block" : "none";
   document.getElementById("history-section").style.display = dashboard ? "block" : "none";
   document.getElementById("log-section").style.display = dashboard ? "block" : "none";
+  // Files is a rollup on the dashboard, not a dock view. Hide it when folio is
+  // down, and always outside the dashboard so it never overlaps dock views.
+  document.getElementById("files-section").style.display =
+    dashboard && store.folioAvailable ? "block" : "none";
   document.getElementById("settings-view").style.display = view === "settings" ? "block" : "none";
-  setDockVisible("files-section", view === "files");
   setDockVisible("view-term-1", view === "term-1");
-  for (const v of ["dashboard", "files", "term-1", "settings"]) {
+  for (const v of ["dashboard", "term-1", "settings"]) {
     document.body.classList.toggle(`view-${v}`, v === view);
   }
   if (view === "settings" && previous !== "settings") loadSettings();
@@ -44,13 +46,6 @@ export function showView(view) {
     // for the session now on screen is stale by definition.
     store.termUnseenSid = null;
     const frame = document.getElementById(sess.iframe);
-    if (frame && frame.getAttribute("src")) {
-      try { frame.contentWindow.focus(); } catch (e) { /* cross-origin focus is best-effort */ }
-    }
-  }
-  if (view === "files") {
-    ensureFolioFrame();
-    const frame = document.getElementById("folio-frame");
     if (frame && frame.getAttribute("src")) {
       try { frame.contentWindow.focus(); } catch (e) { /* cross-origin focus is best-effort */ }
     }
@@ -140,11 +135,9 @@ function probeKrust() {
 }
 function probeFolio() {
   probeExternal("folio", FOLIO_BASE, "dashboard", (ok) => {
+    if (store.folioAvailable === ok) return;
     store.folioAvailable = ok;
-    if (store.lastState) renderTabBar(store.lastState);
-    if (!ok && store.activeView === "files") {
-      setView("dashboard");
-    }
+    if (store.lastState) render(store.lastState);
   });
 }
 

@@ -1,29 +1,30 @@
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; --stack-gap: 1rem; }
-body { margin: 0; padding: 1rem; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
+/* The document itself never scrolls: the tab bar lives outside `main` and must
+   stay put. Locking both html and body to the viewport means scrollIntoView,
+   focus, or scroll anchoring inside `main` can never carry the tab bar away. */
+html { height: 100%; overflow: hidden; }
+body { margin: 0; padding: 1rem; height: 100%; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; }
 .app-layout {
   flex: 1;
   min-height: 0;
   display: flex;
   gap: 0.75rem;
 }
-/* `main` is the scroll container, not the document. With `body` fixed at 100vh,
-   an overflowing dashboard otherwise scrolls the whole page, and anything that
-   nudges scroll (scrollIntoView, focus after a commit, scroll anchoring) carries
-   the tab bar out of sight. Dock views are `position: absolute; inset: 0` and
-   never overflow, so they are unaffected. */
+/* `main` is the only scroll container. Dock views (terminal) are
+   `position: absolute; inset: 0` and never overflow, so they are unaffected. */
 main { flex: 1; min-width: 0; min-height: 0; position: relative; overflow-y: auto; }
 /* The tab bar's `margin-bottom` owns the gap above the first thing on the page;
    everything below it is spaced by `--stack-gap`. Without this, a rollup that
    happens to be first in the markup would push its view down further than the
    view whose first element is not a rollup. */
 main > :first-child { margin-top: 0; }
-/* Dock views hold cross-origin iframes (krust, folio) and must never leave the
-   layout. Hiding one with `display: none` takes the container out of layout, so
+/* The terminal dock holds a cross-origin iframe (krust) and must never leave the
+   layout. Hiding it with `display: none` takes the container out of layout, so
    the embedded document has no box: its canvas measures 0x0, its
    requestAnimationFrame stops firing and its timers are clamped to ~1s, and a
    renderer whose drawable went to 0x0 can lose its WebGL context. A terminal
    that stops being rendered comes back blank and stops updating, which a
-   refresh then "fixes" by building the frame over. They stay laid out at full
+   refresh then "fixes" by building the frame over. It stays laid out at full
    size for the whole session; only visibility and interactivity are toggled,
    neither of which disturbs the embedded document. */
 .term-view {
@@ -129,6 +130,19 @@ main > :first-child { margin-top: 0; }
    Before the dock refactor this was `0.5rem 0`, which left body content sitting
    flush against the section edges and 0.75rem left of its title. */
 .section-body { padding: 0.5rem 0.75rem; }
+/* Files is a rollup, not a dock view. Keep the folio iframe laid out at full
+   size while collapsed (clipped by a zero-height body) instead of display:none,
+   which would give the embedded document a 0x0 viewport. */
+#files-section .folio-frame {
+  height: calc(100vh - 12rem);
+  min-height: 20rem;
+}
+#files-section.collapsed .section-body {
+  display: block;
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+}
 .section.collapsed .section-title .arrow::before { content: "▶"; }
 .section:not(.collapsed) .section-title .arrow::before { content: "▼"; }
 
